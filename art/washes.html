@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wash painter</title>
+    <style>
+      body {
+        margin: 24px;
+        font: 15px/1.5 system-ui, sans-serif;
+        color: #1c2245;
+        background: #8d93b8;
+      }
+      .grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 24px;
+        margin-top: 16px;
+      }
+      figure {
+        margin: 0;
+      }
+      canvas {
+        display: block;
+        max-width: 420px;
+        height: auto;
+        background: repeating-conic-gradient(#7a80a6 0 25%, #9aa0c4 0 50%) 0 0 / 20px 20px;
+      }
+      figcaption {
+        font-size: 13px;
+      }
+      button {
+        font: inherit;
+        padding: 6px 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Wash painter</h1>
+    <p>
+      The soft paper (and, at night, dark ink) washes behind the site's text, painted with the SVG filters the site
+      used to apply live. Each is saved at 2x as a 9-slice image: the site stretches only its flat middle, so the
+      feathered edge looks the same on any size of box. After changing a filter, download the files into
+      <code>src/assets/washes/</code> and copy the printed slice numbers into the <code>--wash-*</code> rules in
+      <code>src/styles/global.css</code> if they changed.
+    </p>
+    <button id="save">Download all files</button>
+    <pre id="css"></pre>
+    <div class="grid" id="grid"></div>
+    <script type="module">
+      import { WASHES, paintWash } from './washes.js'
+      const grid = document.getElementById('grid')
+      const results = []
+      for (const wash of WASHES) {
+        const r = await paintWash(wash)
+        results.push(r)
+        const fig = document.createElement('figure')
+        fig.append(r.canvas)
+        const cap = document.createElement('figcaption')
+        cap.textContent = `${r.file}: ${r.canvas.width}x${r.canvas.height}, outset ${r.outset.join(' ')}px, slice ${r.slice.join(' ')}`
+        fig.append(cap)
+        grid.append(fig)
+      }
+      document.getElementById('css').textContent = results.map((r) => `${r.file}: ${r.css}`).join('\n')
+      window.washes = results
+      document.getElementById('save').onclick = async () => {
+        for (const r of results) {
+          const a = document.createElement('a')
+          a.download = r.file
+          a.href = r.canvas.toDataURL('image/webp', 0.92)
+          a.click()
+          await new Promise((ok) => setTimeout(ok, 250))
+        }
+      }
+    </script>
+  </body>
+</html>

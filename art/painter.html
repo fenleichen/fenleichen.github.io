@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>River at dusk: painter</title>
+    <style>
+      body { margin: 0; background: #20223a; color: #e8e6f3; font: 14px/1.5 system-ui, sans-serif; }
+      header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; }
+      button, input { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #555a80; background: #2d3050; color: inherit; }
+      button { cursor: pointer; }
+      input { width: 120px; }
+      main { padding: 0 16px 24px; display: grid; gap: 16px; }
+      canvas { max-width: 100%; height: auto; display: block; border-radius: 6px; background: repeating-conic-gradient(#3a3d5c 0 25%, #2d3050 0 50%) 0 0 / 16px 16px; }
+      .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+      .row canvas { max-width: 320px; }
+      #status { opacity: 0.75; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <label>Seed <input id="seed" type="number" value="20261130" /></label>
+      <button id="paint">Repaint</button>
+      <button id="download">Download all files</button>
+      <span id="status">Painting…</span>
+    </header>
+    <main>
+      <div id="scene"></div>
+      <div class="row"><div id="late"></div><div id="night"></div></div>
+      <div class="row"><div id="boat"></div><div id="mask"></div><div id="stroke"></div><div id="pool"></div><div id="underline"></div></div>
+      <div class="row"><div id="cover-network"></div><div id="cover-shapes"></div><div id="cover-grid"></div></div>
+    </main>
+    <script src="painter.js"></script>
+    <script>
+      let current = null
+      const $ = (id) => document.getElementById(id)
+      function show(slot, canvas) {
+        const el = $(slot)
+        el.replaceChildren(canvas)
+      }
+      function paint() {
+        $('status').textContent = 'Painting…'
+        setTimeout(() => {
+          current = window.paintAll(Number($('seed').value) || 1)
+          show('scene', current.scene)
+          show('late', current.late)
+          show('night', current.night)
+          show('boat', current.boat)
+          show('mask', current.mask)
+          show('stroke', current.stroke)
+          show('pool', current.pool)
+          show('underline', current.underline)
+          for (const k of ['network', 'shapes', 'grid']) show('cover-' + k, current.covers[k])
+          $('status').textContent = `Painted in ${current.ms} ms`
+        }, 30)
+      }
+      function save(canvas, name, type, quality) {
+        canvas.toBlob(
+          (blob) => {
+            const a = document.createElement('a')
+            a.href = URL.createObjectURL(blob)
+            a.download = name
+            a.click()
+            setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+          },
+          type,
+          quality,
+        )
+      }
+      $('paint').addEventListener('click', paint)
+      $('download').addEventListener('click', () => {
+        if (!current) return
+        save(current.scene, 'river-dusk.webp', 'image/webp', 0.86)
+        save(current.late, 'river-late-dusk.webp', 'image/webp', 0.86)
+        save(current.night, 'river-night.webp', 'image/webp', 0.86)
+        save(current.boat, 'paper-boat.png', 'image/png')
+        save(current.mask, 'water-mask.png', 'image/png')
+        save(current.stroke, 'river-stroke.webp', 'image/webp', 0.9)
+        save(current.pool, 'river-pool.webp', 'image/webp', 0.9)
+        save(current.underline, 'brush-underline.webp', 'image/webp', 0.9)
+        save(current.covers.network, 'microsoft-ai-studio.webp', 'image/webp', 0.86)
+        save(current.covers.shapes, 'google-deepmind.webp', 'image/webp', 0.86)
+        save(current.covers.grid, 'mit-iquhack.webp', 'image/webp', 0.86)
+      })
+      paint()
+    </script>
+  </body>
+</html>

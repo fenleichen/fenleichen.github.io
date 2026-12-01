@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Link preview card (1200 x 630)</title>
+    <!--
+      The image shown when the site's link is shared (LinkedIn, iMessage, Slack...).
+      To regenerate public/og-image.jpg: open this file in Chrome from the project
+      folder, open DevTools, use the device toolbar at 1200 x 630, and run
+      "Capture screenshot" (save it as JPEG, or convert it).
+    -->
+    <style>
+      @font-face {
+        font-family: 'Fraunces Card';
+        src: url('../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-soft-normal.woff2') format('woff2-variations');
+        font-weight: 100 900;
+      }
+      @font-face {
+        font-family: 'Inter Card';
+        src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+        font-weight: 100 900;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #20223a;
+      }
+      .card {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: url('../src/assets/river-dusk.webp') center 0% / cover no-repeat; /* the far bank sits just below the words */
+      }
+      /* a soft mist of paper behind the words, like the washes on the site */
+      .card::before {
+        content: '';
+        position: absolute;
+        left: 20px;
+        top: 120px;
+        width: 860px;
+        height: 400px;
+        background: radial-gradient(closest-side, rgba(250, 248, 246, 0.86), rgba(250, 248, 246, 0.62) 58%, rgba(250, 248, 246, 0));
+      }
+      .text {
+        isolation: isolate; /* keeps the brushstroke behind the name but above the painting */
+        position: absolute;
+        left: 108px;
+        top: 214px;
+      }
+      h1 {
+        position: relative;
+        display: inline-block;
+        margin: 0;
+        font-family: 'Fraunces Card', Georgia, serif;
+        font-variation-settings: 'SOFT' 100;
+        font-weight: 620;
+        font-size: 108px;
+        line-height: 1.02;
+        letter-spacing: -0.022em;
+        color: #1c2245;
+      }
+      /* the painted brushstroke under the name, as under the site's headings */
+      h1::after {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        left: -0.06em;
+        right: -0.3em;
+        bottom: -0.18em;
+        height: 0.36em;
+        background: url('../src/assets/brush-underline.webp') 0 50% / 100% 100% no-repeat;
+      }
+      p {
+        margin: 34px 0 0 4px;
+        font-family: 'Inter Card', system-ui, sans-serif;
+        font-weight: 560;
+        font-size: 33px;
+        letter-spacing: 0.005em;
+        color: #262c52;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="text">
+        <h1>Fenlei Chen</h1>
+        <p>Software engineer · AI infrastructure · Yale</p>
+      </div>
+    </div>
+  </body>
+</html>
