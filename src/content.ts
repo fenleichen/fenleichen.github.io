@@ -43,7 +43,7 @@ export const content: SiteContent = {
      * Link previews (LinkedIn, iMessage, Slack) need it to find the preview
      * image, so the image tags are only added once this is filled in.
      */
-    siteUrl: '',
+    siteUrl: 'https://fenleichen.github.io/',
     /** The preview image in /public (1200 x 630; made from art/og-card.html), and what it shows. */
     image: 'og-image.jpg',
     imageAlt: 'Fenlei Chen: software engineer, AI infrastructure, Yale. A watercolor river at dusk.',

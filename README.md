@@ -80,6 +80,8 @@ previews show the title and description without the image. `meta.image` and
   underneath it, and the fireflies, and works out how far into the evening the
   page is.
 - `src/water/scene.ts` holds the scene geometry shared with the static fallback.
+- `src/water/koi.ts` moves the koi and builds their meshes; `src/water/veils.ts`
+  finds where the text sits, for them to show faintly behind (see The koi).
 
 Behaviour:
 
@@ -92,9 +94,10 @@ Behaviour:
   other, so ripples show even on the palest parts of the painting.
   `RING_GAIN` and `RING_LIGHT` in `src/water/shaders.ts` set how strongly
   rings bend the painting and catch the light.
-- When nothing is rippling or scrolling, the water sleeps: nothing is drawn
-  at all. The shimmer pauses and carries on from the same spot when the water
-  wakes.
+- When nothing is rippling or scrolling and the koi aren't swimming (reduced
+  motion), the water sleeps: nothing is drawn at all. The shimmer pauses and
+  carries on from the same spot when the water wakes. While only the koi move,
+  it's drawn at 30 frames a second (see The koi).
 - **Dusk to night.** There are three versions of the painting: dusk, late
   dusk and night (deep indigo sky, stars, a crescent moon with its reflection
   on the water). Mountains, reeds and water are in exactly the same places in
@@ -163,51 +166,55 @@ Contact).
 
 ## The koi
 
-Watercolor koi live in the river (`src/water/koi.ts`): a coral one, and on
-wide screens a smaller golden one. Between leaps each swims slowly under the
-surface, softly blurred, turning now and then. Every 8 to 14 seconds (the
-golden one every 12 to 20) it leaps out in an arc, flicks its tail at the top
-and dives back in, about 1.2 seconds in all, with droplets and a strong ripple
-where it leaves the water and where it lands. The coral one's first leap comes
-4 to 8 seconds after the page opens. Clicking or tapping near one makes it leap
-straight away (at most once every 3 seconds).
+Two lucky koi (锦鲤) live in the river, painted like a Chinese ink-and-colour
+painting: a red-and-white one with bright vermilion patches, and on wider
+screens a smaller golden one (70% of its length). Phones get only the
+red-and-white one. They have fine ink outlines, soft washes of colour inside,
+a few delicate scale marks, and long, flowing, see-through fins and veil
+tails.
 
-- **Size.** On wide screens the fish grow with the painting: the coral one is
-  about 115 px long on a 1440 px wide screen, 155 px at 1920, never under 100
-  or over 160 (`LENGTH`, `LENGTH_MIN`, `LENGTH_MAX`); on phones it's 80 px.
-  Much bigger, and there's no clear water left for a leap: at 130 px on a
-  1440 x 900 screen, or 90 px on a phone, it never leapt.
-- **Hops.** Where there isn't room for a full leap, a fish makes a smaller hop
-  instead (0.7 or 0.45 as high, a little shorter and quicker; `HOPS` in
-  `koi.ts`). On a 1280 x 800 screen, for instance, the clear water beside the
-  content is a strip about 60 px tall, so the fish hops there. It still heads
-  for room for a full leap when one is due, and hops only if it finds none.
-- **Two fish.** They keep a little apart and take turns to leap. The coral one
-  has right of way: the golden one keeps clear of it, and swims off (or sinks
-  out of sight) when the coral one comes its way, since otherwise, with so
-  little clear water, it would take the only spot and keep the coral one down.
-  The golden one is the same painting, hue-shifted, its markings mirrored when
-  seen from above (the `.koi--gold` rules in `src/styles/global.css`). Phones
-  get only the coral one (`SCHOOL` in `koi.ts`).
-- **Never under text.** Text positions are measured when the layout changes;
-  the fish only swim to (and leap over) water that's clear of text. If
-  scrolling or resizing brings text over one, it dives out of sight and comes
-  back up somewhere clear once the page is still. On wide screens they keep to
-  the water right of the content; on phones the fish shows only in the gaps
-  between the text. Those gaps are too short for a full leap, so on phones it
-  leaps 1.1 body lengths high instead of 1.5 (`LEAP_HEIGHT_PHONE`).
-- **Cheap.** Each stretch of swimming is planned once and handed to the browser
-  as a transform animation that the compositor runs, so swimming costs no
-  JavaScript and no redraw of the water; the water wakes only for the splashes
-  (`splash()` in `WaterRenderer.ts`).
-- With ripples off they still leap, with only the droplets. With
-  `prefers-reduced-motion` there are no fish. A hidden tab pauses them.
-- At night they have a faint moonlit edge (the `.scene[data-night] .koi-*` rules
-  in `src/styles/global.css`).
-- The constants at the top of `koi.ts` set their speed, the leap's height and
-  reach, and how close a click must be. Their pictures come from `art/painter.js`
-  (`paintKoi`): `koi-body.png` and `koi-tail.png` (seen from the side, the tail
-  separate so it can flick) and `koi-top.png` (seen from above).
+- **Under the water, behind everything.** The fish swim under the surface,
+  behind all the page's content, so they never need to keep clear of the text.
+  They are drawn by the water renderer in the same frames as the water: under
+  the surface into a layer of their own, which the water shader shows through
+  its ripples, slightly blurred, a little muted, tinted by the water above, with
+  a soft shadow below and only faintly under the reeds (`KOI_*` constants in
+  `src/water/shaders.ts`).
+- **Faint behind text.** Where a fish passes behind text on a wash, a card, a
+  pill or the nav bar, it shows through only faintly (`KOI_FAINT`), so text keeps
+  at least 4.5:1 contrast whatever passes behind it. `src/water/veils.ts`
+  measures those boxes when the layout changes; it doesn't steer the fish.
+- **Size.** The red-and-white fish is 40% of the screen width long on desktop
+  and 75% on phones (`LENGTH`, `LENGTH_PHONE` in `src/water/koi.ts`).
+- **Swimming.** Always moving: a slow glide (0.4 body lengths a second) through
+  the lower part of the screen, in from one side and out the other along a gentle
+  curve, back after a short gap. Each fish is a strip of triangles along its
+  spine, textured with its painting, so its body bends in a wave from head to tail;
+  the veil tail ripples behind it and the fins (strips of their own) flutter.
+- **The pointer.** A pointer (or finger) that comes close makes a fish turn away
+  and dart off at about twice its speed, then calm down.
+- **Leaping.** The red-and-white fish leaps every 5 to 8 seconds, its first leap
+  2 to 4 seconds after the river appears; on wider screens the golden one leaps
+  every 9 to 14 seconds, never at the same time (the red-and-white one has right
+  of way). A leap starts from the water near the bottom of the screen: the fish
+  bursts out, curls into a C about a body length up, and dives back in, 1.4
+  seconds in all, with droplets and a big ring in the water where it leaves and
+  where it lands (the rings show even with pointer ripples off). Seen from the
+  side in the air, it's on top of the water but still behind the page. A fish too
+  close to the edge of the screen waits until it's in from it (40% of the screen
+  is a lot of fish), or leaps a little early if it would have swum out of reach
+  by then, but never sooner than 5 seconds after its last leap.
+- **Night.** Still clearly visible, a little dimmer, with a faint moonlit edge.
+- With `prefers-reduced-motion` there are no fish. A hidden tab pauses them.
+- **Speed.** While only the fish are moving, the water is drawn at 30 frames a
+  second; while ripples run (a leap's splash, the pointer) it goes back to full
+  speed. Measured on an emulated phone (390 x 844 at 3x): 30 fps while only the
+  fish swim, 60 fps while ripples run, and the page itself at 59 to 60 fps,
+  with the CPU at normal speed and slowed 4x.
+- Their paintings come from `art/painter.js` (`paintKoi`): `koi-kohaku.webp` and
+  `koi-ogon.webp`, each an atlas of the fish seen from above (for swimming), from
+  the side (for leaping) and a fin on its own. `ATLAS` in `koi.ts` mirrors the
+  layout (`KOI` in the painter). Without WebGL there are no fish.
 
 ## The artwork
 

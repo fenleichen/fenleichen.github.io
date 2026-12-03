@@ -14,6 +14,7 @@
       canvas { max-width: 100%; height: auto; display: block; border-radius: 6px; background: repeating-conic-gradient(#3a3d5c 0 25%, #2d3050 0 50%) 0 0 / 16px 16px; }
       .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
       .row canvas { max-width: 320px; }
+      .row.koi canvas { max-width: 512px; }
       #status { opacity: 0.75; }
     </style>
   </head>
@@ -29,7 +30,7 @@
       <div class="row"><div id="late"></div><div id="night"></div></div>
       <div class="row"><div id="boat"></div><div id="mask"></div><div id="stroke"></div><div id="pool"></div><div id="underline"></div></div>
       <div class="row"><div id="cover-network"></div><div id="cover-shapes"></div><div id="cover-grid"></div></div>
-      <div class="row"><div id="koi-body"></div><div id="koi-tail"></div><div id="koi-top"></div></div>
+      <div class="row koi"><div id="koi-kohaku"></div><div id="koi-ogon"></div></div>
     </main>
     <script src="painter.js"></script>
     <script>
@@ -52,7 +53,7 @@
           show('pool', current.pool)
           show('underline', current.underline)
           for (const k of ['network', 'shapes', 'grid']) show('cover-' + k, current.covers[k])
-          for (const k of ['body', 'tail', 'top']) show('koi-' + k, current.koi[k])
+          for (const k of ['kohaku', 'ogon']) show('koi-' + k, current.koi[k])
           $('status').textContent = `Painted in ${current.ms} ms`
         }, 30)
       }
@@ -83,9 +84,8 @@
         save(current.covers.network, 'microsoft-ai-studio.webp', 'image/webp', 0.86)
         save(current.covers.shapes, 'google-deepmind.webp', 'image/webp', 0.86)
         save(current.covers.grid, 'mit-iquhack.webp', 'image/webp', 0.86)
-        save(current.koi.body, 'koi-body.png', 'image/png')
-        save(current.koi.tail, 'koi-tail.png', 'image/png')
-        save(current.koi.top, 'koi-top.png', 'image/png')
+        save(current.koi.kohaku, 'koi-kohaku.webp', 'image/webp', 0.9)
+        save(current.koi.ogon, 'koi-ogon.webp', 'image/webp', 0.9)
       })
       paint()
     </script>

@@ -49,12 +49,19 @@ uniform int uRippleCount;
 uniform vec4 uPointer;      // x, y, strength (0..1), radius
 uniform float uAmbient;     // 0 = still water, 1 = gentle shimmer
 uniform float uNight;       // 0 until late dusk, 1 at night: dims the sunset glints, cools the ring highlights
+uniform sampler2D uKoi;     // the koi under the surface, drawn into a layer of their own (premultiplied, y up)
+uniform float uKoiOn;       // 1 while any are in that layer
 
 const float HORIZON = ${f(SCENE.horizon)};
 const vec2 SCENE_PX = vec2(${f(SCENE.width)}, ${f(SCENE.height)});
 const vec2 LIGHT = vec2(-0.6, -0.8);
 const float RING_GAIN = 17.0;  // displacement, px per unit of strength
 const float RING_LIGHT = 0.2;  // how strongly ring slopes catch the light
+const float KOI_SHOW = 0.9;        // how strongly a fish shows through the water
+const float KOI_SATURATION = 0.82; // its colours, a little muted
+const float KOI_TINT = 0.18;       // tinted this much by the water over it
+const float KOI_NIGHT = 0.8;       // its brightness at night (the painting itself goes much darker)
+const float KOI_SHADOW = 0.2;      // how dark its shadow is
 
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -118,6 +125,7 @@ void main() {
     disp += dent;
   }
 
+  vec2 rings = disp; // the rings and the fingertip, before the shimmer
   vec2 uv0 = toScene(p);
   vec4 mask = texture2D(uMask, uv0);
   vec2 sp = uv0 * SCENE_PX;
@@ -138,6 +146,34 @@ void main() {
   vec3 col = sampleFringed(uSceneA, uv, ca);
   if (uMix > 0.001) col = mix(col, sampleFringed(uSceneB, uv, ca), uMix);
 
+  // The koi under the surface, seen through the water: bent by the ripples more than the riverbed is,
+  // wavering a little as the surface moves over them, softened, muted and tinted by the water above,
+  // with a soft shadow below. Under the reeds and banks they show only faintly. (Never above the far bank.)
+  if (uKoiOn > 0.5 && uv0.y > HORIZON - 0.02) {
+    vec2 css = uResolution / uPixelRatio;
+    vec2 px = 1.0 / css;
+    vec2 kq = p + rings * 1.6 + (disp - rings) * 0.5 + vec2(sin(p.y * 0.045 + uTime * 1.9), cos(p.x * 0.037 + uTime * 1.4)) * 1.6;
+    vec2 kuv = vec2(kq.x, css.y - kq.y) * px;
+    vec4 k = texture2D(uKoi, kuv) * 0.36
+      + (texture2D(uKoi, kuv + px * vec2(1.4, 0.7)) + texture2D(uKoi, kuv - px * vec2(1.4, 0.7))
+       + texture2D(uKoi, kuv + px * vec2(-0.7, 1.4)) + texture2D(uKoi, kuv - px * vec2(-0.7, 1.4))) * 0.16;
+    float reach = mix(0.3, 1.0, smoothstep(0.08, 0.7, mask.r));
+    vec2 suv = kuv + px * vec2(-6.0, -14.0);
+    float shadow = (texture2D(uKoi, suv + px * 4.0).a + texture2D(uKoi, suv - px * 4.0).a
+      + texture2D(uKoi, suv + px * vec2(4.0, -4.0)).a + texture2D(uKoi, suv + px * vec2(-4.0, 4.0)).a) * 0.25;
+    col *= 1.0 - shadow * KOI_SHADOW * reach;
+    if (k.a > 0.003) {
+      vec3 fish = k.rgb / k.a;
+      fish = mix(vec3(dot(fish, vec3(0.299, 0.587, 0.114))), fish, KOI_SATURATION);
+      fish = mix(fish, col, KOI_TINT);
+      fish *= mix(0.95, KOI_NIGHT, uNight);
+      // a faint moonlit edge on the side toward the moon (up and to the right)
+      float lit = texture2D(uKoi, kuv + px * vec2(2.5, 3.0)).a;
+      fish += vec3(0.72, 0.8, 1.0) * clamp(k.a - lit, 0.0, 1.0) * 1.2 * uNight;
+      col = mix(col, fish, clamp(k.a, 0.0, 1.0) * KOI_SHOW * reach);
+    }
+  }
+
   // Glints dancing along the amber path of the sunset (they fade with the light).
   float glint = mask.g * mask.r * uAmbient * (1.0 - 0.85 * uNight);
   if (glint > 0.01) {
@@ -157,6 +193,89 @@ void main() {
   col += dot(dent, LIGHT) * 0.011 * vec3(1.0, 0.94, 0.86);
 
   gl_FragColor = vec4(col, 1.0);
+}
+`
+}
+
+/**
+ * The koi (see koi.ts): strips of triangles in CSS px with atlas coordinates and an alpha, drawn under the
+ * surface into the koi layer, or in the air straight onto the canvas. Droplets use the same vertices, with
+ * u and v running -1..1 across each drop.
+ */
+export const KOI_VERTEX_SHADER = /* glsl */ `
+attribute vec2 aPos;
+attribute vec2 aUV;
+attribute float aAlpha;
+uniform vec2 uCss;  // canvas size, CSS px
+varying vec2 vUV;
+varying float vAlpha;
+varying vec2 vPos;
+void main() {
+  vUV = aUV;
+  vAlpha = aAlpha;
+  vPos = aPos;
+  gl_Position = vec4(aPos.x / uCss.x * 2.0 - 1.0, 1.0 - aPos.y / uCss.y * 2.0, 0.0, 1.0);
+}
+`
+
+/** Where a fish passes behind the page's text (a wash, a card: see veils.ts), it shows only this strongly. */
+export const KOI_FAINT = 0.38
+
+export function koiFragmentShader(maxVeils: number): string {
+  return /* glsl */ `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+#define MAX_VEILS ${maxVeils}
+
+uniform sampler2D uAtlas;  // the fish's painting (premultiplied)
+uniform float uMode;       // 0 under the surface, 1 in the air, 2 a droplet
+uniform float uNight;
+uniform float uWaterline;  // in the air: below this (CSS px) the fish is still under water
+uniform vec4 uVeils[MAX_VEILS]; // boxes behind the page's text (CSS px: left, top, right, bottom)
+uniform int uVeilCount;
+varying vec2 vUV;
+varying float vAlpha;
+varying vec2 vPos;
+
+const float FAINT = ${f(KOI_FAINT)};
+const float FEATHER = 28.0;
+
+// 1 well inside any of the boxes behind the text, easing to 0 across their edges
+float veiled() {
+  float v = 0.0;
+  for (int i = 0; i < MAX_VEILS; i++) {
+    if (i >= uVeilCount) break;
+    vec4 r = uVeils[i];
+    vec2 q = max(r.xy - vPos, vPos - r.zw);
+    v = max(v, 1.0 - smoothstep(-FEATHER, 0.0, max(q.x, q.y)));
+  }
+  return v;
+}
+
+void main() {
+  float faint = mix(1.0, FAINT, veiled());
+  if (uMode > 1.5) {
+    // a droplet: white (moonlit at night) with a fine darker rim, like a drop in a painting
+    float r = length(vUV);
+    float a = (1.0 - smoothstep(0.8, 1.0, r)) * vAlpha * faint;
+    vec3 c = mix(vec3(0.98, 0.99, 1.0), vec3(0.84, 0.89, 1.0), uNight);
+    c = mix(c, vec3(0.38, 0.44, 0.58), smoothstep(0.55, 0.9, r) * 0.55);
+    gl_FragColor = vec4(c * a, a);
+    return;
+  }
+  vec4 t = texture2D(uAtlas, vUV);
+  float a = vAlpha * faint;
+  if (uMode > 0.5) {
+    a *= 1.0 - smoothstep(uWaterline - 1.5, uWaterline + 1.5, vPos.y);
+    // at night a little dimmer, with a moonlit edge along its back (up, in the painting)
+    float above = texture2D(uAtlas, vUV - vec2(0.0, 3.0 / 1024.0)).a;
+    t.rgb = t.rgb * mix(1.0, 0.8, uNight) + vec3(0.78, 0.85, 1.0) * clamp(t.a - above, 0.0, 1.0) * 0.85 * uNight;
+  }
+  gl_FragColor = t * a;
 }
 `
 }

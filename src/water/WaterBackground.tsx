@@ -1,16 +1,18 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import kohakuUrl from '../assets/koi-kohaku.webp'
+import ogonUrl from '../assets/koi-ogon.webp'
 import duskUrl from '../assets/river-dusk.webp'
 import lateUrl from '../assets/river-late-dusk.webp'
 import nightUrl from '../assets/river-night.webp'
 import maskUrl from '../assets/water-mask.png'
 import { pageTop, viewport, watchLayout } from '../lib/viewport.ts'
-import { startKoi } from './koi.ts'
+import { measureVeils } from './veils.ts'
 import { WaterRenderer, type WaterStatus } from './WaterRenderer.ts'
 
 interface Props {
   /** Pointer ripples on or off. */
   enabled: boolean
-  /** False when the visitor prefers reduced motion: no shimmer, and the fireflies hold still. */
+  /** False when the visitor prefers reduced motion: no shimmer, no koi, and the fireflies hold still. */
   motion: boolean
   onStatus: (status: WaterStatus) => void
 }
@@ -67,7 +69,6 @@ function skyFromScroll(): number {
 export function WaterBackground({ enabled, motion, onStatus }: Props) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLDivElement>(null)
-  const koiRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<WaterRenderer | null>(null)
   const [ready, setReady] = useState(false)
   const statusRef = useRef(onStatus)
@@ -86,7 +87,7 @@ export function WaterBackground({ enabled, motion, onStatus }: Props) {
     }
     measureLayout()
     const renderer = WaterRenderer.create(container, {
-      images: { dusk: duskUrl, mask: maskUrl, late: lateUrl, night: nightUrl },
+      images: { dusk: duskUrl, mask: maskUrl, late: lateUrl, night: nightUrl, koi: [kohakuUrl, ogonUrl] },
       enabled: initial.current.enabled,
       motion: initial.current.motion,
       sky: skyFromScroll(),
@@ -111,13 +112,6 @@ export function WaterBackground({ enabled, motion, onStatus }: Props) {
   useEffect(() => {
     initial.current.motion = motion
     rendererRef.current?.setMotion(motion)
-  }, [motion])
-
-  // the koi (not with reduced motion)
-  useEffect(() => {
-    const root = koiRef.current
-    if (!root || !motion) return
-    return startKoi(root, (x, y) => rendererRef.current?.splash(x, y))
   }, [motion])
 
   // Dusk turns to night as the page scrolls. The value goes to the renderer, and
@@ -155,6 +149,8 @@ export function WaterBackground({ enabled, motion, onStatus }: Props) {
     }
     const stopWatching = watchLayout(() => {
       measureLayout()
+      // where the text sits on its washes, so the koi show only faintly behind it
+      rendererRef.current?.setVeils(measureVeils())
       update()
     })
     window.addEventListener('scroll', onScroll, { passive: true })
@@ -171,7 +167,6 @@ export function WaterBackground({ enabled, motion, onStatus }: Props) {
       <div className="scene__still scene__still--late" />
       <div className="scene__still scene__still--night" />
       <div className="scene__gl" ref={glRef} />
-      <div className="scene__koi" ref={koiRef} />
       <div className="scene__fireflies">
         {FIREFLIES.map((f, i) => (
           <span
