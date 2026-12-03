@@ -40,6 +40,8 @@ const TRAIL_SPACING = 13 // CSS px between trail ripples at a gentle pace: close
 const TRAIL_MIN = 0.32
 const TRAIL_MAX = 0.8
 const CLICK_STRENGTH = 1.35
+/** The koi breaking the surface: a little stronger than a click. */
+const SPLASH_STRENGTH = 1.6
 /** Strength of the trail left at a given pointer speed (CSS px per second). */
 const trailStrength = (speed: number) => clamp(TRAIL_MIN + speed / 2600, TRAIL_MIN, TRAIL_MAX)
 /** A resting pointer keeps sending rings at about 80% of the strength of one moving at an easy pace. */
@@ -190,6 +192,19 @@ export class WaterRenderer {
   setMotion(motion: boolean) {
     if (motion === this.motion) return
     this.motion = motion
+    this.requestFrame()
+  }
+
+  /**
+   * A strong ring, and a smaller echo, where something breaks the surface (the koi leaping out or diving
+   * back in), at a point in viewport coordinates. Wakes the water for a few seconds; nothing while ripples are off.
+   */
+  splash(clientX: number, clientY: number) {
+    if (!this.enabled) return
+    const now = seconds()
+    const { x, y } = this.toCanvas(clientX, clientY)
+    this.spawn(x, y, SPLASH_STRENGTH, now)
+    this.spawn(x, y, SPLASH_STRENGTH * 0.45, now + 0.14)
     this.requestFrame()
   }
 

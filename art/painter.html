@@ -29,6 +29,7 @@
       <div class="row"><div id="late"></div><div id="night"></div></div>
       <div class="row"><div id="boat"></div><div id="mask"></div><div id="stroke"></div><div id="pool"></div><div id="underline"></div></div>
       <div class="row"><div id="cover-network"></div><div id="cover-shapes"></div><div id="cover-grid"></div></div>
+      <div class="row"><div id="koi-body"></div><div id="koi-tail"></div><div id="koi-top"></div></div>
     </main>
     <script src="painter.js"></script>
     <script>
@@ -51,6 +52,7 @@
           show('pool', current.pool)
           show('underline', current.underline)
           for (const k of ['network', 'shapes', 'grid']) show('cover-' + k, current.covers[k])
+          for (const k of ['body', 'tail', 'top']) show('koi-' + k, current.koi[k])
           $('status').textContent = `Painted in ${current.ms} ms`
         }, 30)
       }
@@ -81,6 +83,9 @@
         save(current.covers.network, 'microsoft-ai-studio.webp', 'image/webp', 0.86)
         save(current.covers.shapes, 'google-deepmind.webp', 'image/webp', 0.86)
         save(current.covers.grid, 'mit-iquhack.webp', 'image/webp', 0.86)
+        save(current.koi.body, 'koi-body.png', 'image/png')
+        save(current.koi.tail, 'koi-tail.png', 'image/png')
+        save(current.koi.top, 'koi-top.png', 'image/png')
       })
       paint()
     </script>

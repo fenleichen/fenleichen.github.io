@@ -4,6 +4,7 @@ import lateUrl from '../assets/river-late-dusk.webp'
 import nightUrl from '../assets/river-night.webp'
 import maskUrl from '../assets/water-mask.png'
 import { pageTop, viewport, watchLayout } from '../lib/viewport.ts'
+import { startKoi } from './koi.ts'
 import { WaterRenderer, type WaterStatus } from './WaterRenderer.ts'
 
 interface Props {
@@ -66,6 +67,7 @@ function skyFromScroll(): number {
 export function WaterBackground({ enabled, motion, onStatus }: Props) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLDivElement>(null)
+  const koiRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<WaterRenderer | null>(null)
   const [ready, setReady] = useState(false)
   const statusRef = useRef(onStatus)
@@ -109,6 +111,13 @@ export function WaterBackground({ enabled, motion, onStatus }: Props) {
   useEffect(() => {
     initial.current.motion = motion
     rendererRef.current?.setMotion(motion)
+  }, [motion])
+
+  // the koi (not with reduced motion)
+  useEffect(() => {
+    const root = koiRef.current
+    if (!root || !motion) return
+    return startKoi(root, (x, y) => rendererRef.current?.splash(x, y))
   }, [motion])
 
   // Dusk turns to night as the page scrolls. The value goes to the renderer, and
@@ -162,6 +171,7 @@ export function WaterBackground({ enabled, motion, onStatus }: Props) {
       <div className="scene__still scene__still--late" />
       <div className="scene__still scene__still--night" />
       <div className="scene__gl" ref={glRef} />
+      <div className="scene__koi" ref={koiRef} />
       <div className="scene__fireflies">
         {FIREFLIES.map((f, i) => (
           <span

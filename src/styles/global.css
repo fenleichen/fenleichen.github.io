@@ -195,6 +195,74 @@ kbd {
   transition: visibility 0s 0.9s;
 }
 
+/* the koi (see src/water/koi.ts): swimming under the surface, leaping, and the droplets of their splashes */
+.scene__koi {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.koi-swim,
+.koi-leap,
+.koi-drop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform, opacity;
+}
+.koi-swim img,
+.koi-leap img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: var(--koi-tint);
+}
+/* a fish's own colouring, first in every filter below; the first fish keeps its painted colours */
+.koi-swim,
+.koi-leap {
+  --koi-tint: hue-rotate(0deg);
+}
+/* the second fish: golden, with its markings the other way round when seen from above */
+.koi--gold {
+  --koi-tint: hue-rotate(24deg) saturate(1.2);
+}
+.koi-swim.koi--gold img {
+  transform: scaleY(-1);
+}
+/* under the surface: softened and a shade darker, like a fish seen through the water, with a soft dark
+   halo so it shows on the palest water too */
+.koi-swim {
+  opacity: 0.94;
+  transition: opacity 0.45s ease;
+}
+.koi-swim img {
+  filter: var(--koi-tint) blur(0.9px) brightness(0.9) drop-shadow(0 1px 2.5px rgba(46, 36, 70, 0.45));
+}
+.koi-leap__tail {
+  transform-origin: 32.8% 50%; /* the tail's joint, see KOI in art/painter.js */
+}
+.koi-drop {
+  border-radius: 50%;
+  background: rgba(245, 248, 255, 0.95);
+  box-shadow: 0 0 0 1px rgba(70, 80, 130, 0.2);
+}
+/* at night, a faint moonlit edge */
+.scene[data-night] .koi-swim img {
+  filter: var(--koi-tint) blur(0.9px) brightness(1.02) drop-shadow(0 0 2px rgba(200, 214, 255, 0.65));
+}
+.scene[data-night] .koi-leap img {
+  filter: var(--koi-tint) drop-shadow(0 0 1.2px rgba(214, 226, 255, 0.95)) drop-shadow(0 0 5px rgba(186, 204, 255, 0.45));
+}
+.scene[data-night] .koi-drop {
+  background: rgba(226, 234, 255, 0.95);
+  box-shadow: 0 0 4px rgba(200, 214, 255, 0.7);
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene__koi {
+    display: none;
+  }
+}
+
 /* fireflies near the reeds, at night: placed on a box that covers the viewport exactly like the painting */
 .scene__fireflies {
   position: absolute;

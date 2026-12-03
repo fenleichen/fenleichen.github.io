@@ -13,6 +13,9 @@
  *   src/assets/brush-underline.webp  the stroke under section headings (640 x 88)
  *   src/assets/projects/microsoft-ai-studio.webp, google-deepmind.webp,
  *   mit-iquhack.webp  painted covers for project cards (960 x 600)
+ *   src/assets/koi-body.png, koi-tail.png  the koi from the side, for its leaps (512 x 224 each,
+ *                                 the tail on its own so it can flick; see KOI below)
+ *   src/assets/koi-top.png        the koi from above, swimming under the surface (384 x 160)
  *
  * The watercolor look comes from stacking many low-opacity, randomly deformed
  * copies of each shape (after Tyler Hobbs' layered-polygon technique), glazing
@@ -1087,6 +1090,306 @@
     return c
   }
 
+  // ---------------------------------------------------------------- koi
+  /**
+   * A koi, coral-orange and cream with a few ink-dark spots, in three pieces:
+   * seen from the side (body, and its tail on a canvas of its own so it can
+   * flick at the top of a leap) and seen from above (for swimming under the
+   * surface). Every patch is a stack of faint, randomly deformed copies, like
+   * the rest of the painting, so the edges stay soft.
+   */
+  const KOI = {
+    /** Side view canvases (the fish faces right): nose near x 476, the tail's joint at x 168. */
+    side: { w: 512, h: 224, cy: 112, nose: 476, joint: 168, tailTip: 26 },
+    /** Top view canvas (faces right). */
+    top: { w: 384, h: 160, cy: 80, nose: 362, joint: 142, tailTip: 24 },
+  }
+  const KOI_COLORS = { cream: '#f6ead6', belly: '#fbf3e7', coral: '#ec7447', coralLight: '#f39a66', ink: '#2c2b3d', fin: '#fdf5ea', outline: '#5b4658' }
+
+  function paintKoi(seed) {
+    R = mulberry32(seed)
+    /** A smooth closed curve through `pts` (Catmull-Rom), as a dense polygon. */
+    const curve = (pts, per = 10) => {
+      const out = []
+      const n = pts.length
+      for (let i = 0; i < n; i++) {
+        const p0 = pts[(i - 1 + n) % n]
+        const p1 = pts[i]
+        const p2 = pts[(i + 1) % n]
+        const p3 = pts[(i + 2) % n]
+        for (let j = 0; j < per; j++) {
+          const t = j / per
+          const t2 = t * t
+          const t3 = t2 * t
+          const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
+          out.push(P(f(p0.x, p1.x, p2.x, p3.x), f(p0.y, p1.y, p2.y, p3.y)))
+        }
+      }
+      return out
+    }
+    /** Watercolor fill: faint, slightly deformed copies stacked up, so the edge stays soft. */
+    const glaze = (ctx, poly, col, alpha, layers = 9, spread = 0.02) => {
+      ctx.save()
+      ctx.fillStyle = col
+      ctx.globalAlpha = alpha
+      for (let i = 0; i < layers; i++) {
+        tracePoly(ctx, deform(poly, 1, spread))
+        ctx.fill()
+      }
+      ctx.restore()
+    }
+    const line = (ctx, pts, col, alpha, width) => {
+      ctx.save()
+      ctx.strokeStyle = col
+      ctx.globalAlpha = alpha
+      ctx.lineWidth = width
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      ctx.moveTo(pts[0].x, pts[0].y)
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
+      ctx.stroke()
+      ctx.restore()
+    }
+    const outlineOf = (ctx, poly, alpha, width) => {
+      ctx.save()
+      ctx.strokeStyle = KOI_COLORS.outline
+      ctx.globalAlpha = alpha
+      ctx.lineWidth = width
+      ctx.lineJoin = 'round'
+      tracePoly(ctx, deform(poly, 1, 0.004))
+      ctx.stroke()
+      ctx.restore()
+    }
+    const clipTo = (ctx, poly, draw) => {
+      ctx.save()
+      tracePoly(ctx, poly)
+      ctx.clip()
+      draw()
+      ctx.restore()
+    }
+    /** A soft rounded patch of colour, kept inside `inside`. */
+    const patch = (ctx, inside, cx, cy, rx, ry, col, alpha, rot = 0, wobble = 0.16) => {
+      const n = 9
+      const ph = rand(0, 6)
+      const ctrl = Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * Math.PI * 2
+        const w = 1 + wobble * Math.sin(a * 2 + ph) + wobble * 0.5 * gauss()
+        const x = Math.cos(a) * rx * w
+        const y = Math.sin(a) * ry * w
+        return P(cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot))
+      })
+      clipTo(ctx, inside, () => glaze(ctx, curve(ctrl, 6), col, alpha, 9, 0.025))
+    }
+    /** A translucent fin: a soft fill, a blush of `tint` near `root`, rays fanning from `root`, a faint edge. */
+    const fin = (ctx, ctrl, root, tint, alpha = 0.17, rays = 6) => {
+      const poly = curve(ctrl, 8)
+      glaze(ctx, poly, KOI_COLORS.fin, alpha, 10, 0.012)
+      clipTo(ctx, poly, () => {
+        const g = ctx.createRadialGradient(root.x, root.y, 0, root.x, root.y, 46)
+        g.addColorStop(0, rgba(tint, 0.55))
+        g.addColorStop(1, rgba(tint, 0))
+        ctx.fillStyle = g
+        ctx.fillRect(root.x - 60, root.y - 60, 120, 120)
+        const far = ctrl.reduce((best, p) => Math.max(best, Math.hypot(p.x - root.x, p.y - root.y)), 0)
+        const mid = ctrl[Math.floor(ctrl.length / 2)]
+        const a0 = Math.atan2(mid.y - root.y, mid.x - root.x)
+        for (let i = 0; i < rays; i++) {
+          const a = a0 + (i / (rays - 1) - 0.5) * 1.5
+          line(ctx, [root, P(root.x + Math.cos(a) * far * 1.2, root.y + Math.sin(a) * far * 1.2)], '#c99a78', 0.3, 1)
+        }
+      })
+      outlineOf(ctx, poly, 0.2, 1.1)
+    }
+
+    // ---- side view
+    const S = KOI.side
+    const body = makeCanvas(S.w, S.h)
+    const tail = makeCanvas(S.w, S.h)
+    const b = body.getContext('2d')
+    const t = tail.getContext('2d')
+    const cy = S.cy
+    const len = S.nose - S.joint
+    // a koi's sturdy body: half-heights along its length (u = 0 at the nose, 1 at the tail's joint)
+    const prof = (u) => (u < 0.3 ? Math.sqrt(1 - (1 - u / 0.3) ** 2) : 1 - 0.6 * smooth(0.3, 1, u))
+    const xAt = (u) => S.nose - u * len
+    const topAt = (u) => cy - 46 * prof(u) - 6 * Math.sin(Math.PI * u)
+    const botAt = (u) => cy + 38 * prof(u)
+    const N = 48
+    const outline = []
+    for (let i = 0; i <= N; i++) outline.push(P(xAt(i / N), topAt(i / N)))
+    for (let i = N; i >= 0; i--) outline.push(P(xAt(i / N), botAt(i / N)))
+
+    // the tail: two long rounded lobes that flow back from the joint, a shallow fork between them
+    const j = S.joint
+    const tailCtrl = [
+      P(j + 6, topAt(1) + 3),
+      P(j - 30, cy - 30),
+      P(j - 78, cy - 54),
+      P(S.tailTip + 8, cy - 70),
+      P(S.tailTip + 2, cy - 52),
+      P(S.tailTip + 34, cy - 24),
+      P(j - 92, cy + 2),
+      P(S.tailTip + 30, cy + 26),
+      P(S.tailTip + 4, cy + 54),
+      P(S.tailTip + 16, cy + 68),
+      P(j - 74, cy + 50),
+      P(j - 28, cy + 26),
+      P(j + 6, botAt(1) - 3),
+    ]
+    const tailPoly = curve(tailCtrl, 8)
+    glaze(t, tailPoly, KOI_COLORS.fin, 0.15, 12, 0.01)
+    clipTo(t, tailPoly, () => {
+      const g = t.createRadialGradient(j, cy, 0, j, cy, 90)
+      g.addColorStop(0, rgba(KOI_COLORS.coral, 0.6))
+      g.addColorStop(0.55, rgba(KOI_COLORS.coralLight, 0.22))
+      g.addColorStop(1, rgba(KOI_COLORS.coralLight, 0))
+      t.fillStyle = g
+      t.fillRect(0, 0, S.w, S.h)
+      for (let i = 0; i < 13; i++) {
+        const a = Math.PI + (i / 12 - 0.5) * 1.55
+        const bend = (i / 12 - 0.5) * 18
+        line(t, [P(j + 4, cy), P(j - 70, cy + Math.sin(a) * 40 + bend * 0.3), P(j + Math.cos(a) * 190, cy + Math.sin(a) * 150 + bend)], '#c49373', 0.32, 1.1)
+      }
+    })
+    outlineOf(t, tailPoly, 0.24, 1.3)
+    paperTexture(t, S.w, S.h, { tooth: 0.04, granulation: 0.05, relief: 6, grain: 4, alphaOnly: true })
+
+    // fins behind the body: dorsal, and the far pectoral
+    fin(
+      b,
+      [P(xAt(0.33), topAt(0.33) + 6), P(xAt(0.36), topAt(0.36) - 16), P(xAt(0.44), topAt(0.44) - 30), P(xAt(0.56), topAt(0.56) - 27), P(xAt(0.68), topAt(0.68) - 12), P(xAt(0.74), topAt(0.74) + 6)],
+      P(xAt(0.45), topAt(0.45) + 4),
+      KOI_COLORS.coral,
+      0.17,
+      8,
+    )
+    fin(b, [P(xAt(0.21), cy + 12), P(xAt(0.27), cy + 30), P(xAt(0.34), cy + 42), P(xAt(0.4), cy + 40), P(xAt(0.33), cy + 22)], P(xAt(0.22), cy + 14), KOI_COLORS.coralLight, 0.11, 5)
+
+    // the body: cream, a lighter belly, coral patches, a few ink spots
+    glaze(b, outline, KOI_COLORS.cream, 0.22, 10, 0.004)
+    clipTo(b, outline, () => {
+      const belly = b.createLinearGradient(0, cy - 10, 0, cy + 40)
+      belly.addColorStop(0, rgba(KOI_COLORS.belly, 0))
+      belly.addColorStop(1, rgba(KOI_COLORS.belly, 0.8))
+      b.fillStyle = belly
+      b.fillRect(0, 0, S.w, S.h)
+    })
+    patch(b, outline, xAt(0.1), topAt(0.1) + 12, 34, 22, KOI_COLORS.coral, 0.14, -0.2) // on the head
+    patch(b, outline, xAt(0.44), topAt(0.44) + 18, 64, 28, KOI_COLORS.coral, 0.14, 0.06) // along the back
+    patch(b, outline, xAt(0.47), topAt(0.47) + 12, 42, 14, KOI_COLORS.coralLight, 0.12, 0.04)
+    patch(b, outline, xAt(0.82), topAt(0.82) + 9, 28, 13, KOI_COLORS.coral, 0.14, 0.1) // near the tail
+    patch(b, outline, xAt(0.34), topAt(0.34) + 26, 9, 7, KOI_COLORS.ink, 0.17, 0.3, 0.1) // ink spots
+    patch(b, outline, xAt(0.57), topAt(0.57) + 9, 12, 8, KOI_COLORS.ink, 0.17, -0.25, 0.1)
+    patch(b, outline, xAt(0.68), cy + 8, 7, 5.5, KOI_COLORS.ink, 0.16, 0.4, 0.1)
+    patch(b, outline, xAt(0.88), topAt(0.88) + 6, 6, 4.5, KOI_COLORS.ink, 0.16, 0, 0.1)
+    clipTo(b, outline, () => {
+      // faint rows of scales on the back
+      for (let row = 0; row < 3; row++)
+        for (let u = 0.24 + row * 0.03; u < 0.95; u += 0.055) {
+          b.strokeStyle = 'rgba(176,84,52,0.16)'
+          b.lineWidth = 1.1
+          b.beginPath()
+          b.arc(xAt(u) + 5, topAt(u) + 13 + row * 13, 6, Math.PI * 0.6, Math.PI * 1.4)
+          b.stroke()
+        }
+      // cool shade toward the belly
+      const shade = b.createLinearGradient(0, cy + 4, 0, cy + 42)
+      shade.addColorStop(0, 'rgba(150,140,190,0)')
+      shade.addColorStop(1, 'rgba(130,120,175,0.32)')
+      b.fillStyle = shade
+      b.fillRect(0, 0, S.w, S.h)
+    })
+    line(b, outline.slice(3, N - 1), '#ffdcae', 0.55, 2.4) // warm light along the back
+
+    // fins in front: the near pectoral, pelvic, anal
+    fin(b, [P(xAt(0.19), cy + 14), P(xAt(0.25), cy + 34), P(xAt(0.33), cy + 52), P(xAt(0.41), cy + 50), P(xAt(0.34), cy + 30), P(xAt(0.25), cy + 16)], P(xAt(0.2), cy + 16), KOI_COLORS.coralLight, 0.16, 6)
+    fin(b, [P(xAt(0.5), botAt(0.5) - 4), P(xAt(0.55), botAt(0.55) + 14), P(xAt(0.63), botAt(0.6) + 20), P(xAt(0.6), botAt(0.58) + 6)], P(xAt(0.51), botAt(0.51) - 2), KOI_COLORS.coral, 0.14, 5)
+    fin(b, [P(xAt(0.75), botAt(0.75) - 4), P(xAt(0.8), botAt(0.8) + 10), P(xAt(0.87), botAt(0.84) + 14), P(xAt(0.85), botAt(0.82) + 2)], P(xAt(0.76), botAt(0.76) - 2), KOI_COLORS.coral, 0.13, 4)
+
+    // head: gill, eye, mouth and barbel
+    line(b, [P(xAt(0.17), topAt(0.17) + 16), P(xAt(0.185), cy), P(xAt(0.17), botAt(0.17) - 10)], '#a5583e', 0.38, 1.6)
+    b.save()
+    b.fillStyle = KOI_COLORS.ink
+    b.globalAlpha = 0.9
+    b.beginPath()
+    b.arc(xAt(0.07), cy - 9, 4.8, 0, Math.PI * 2)
+    b.fill()
+    b.fillStyle = '#fffaf0'
+    b.beginPath()
+    b.arc(xAt(0.07) + 1.5, cy - 10.5, 1.5, 0, Math.PI * 2)
+    b.fill()
+    b.restore()
+    line(b, [P(S.nose - 3, cy + 4), P(S.nose - 10, cy + 8)], '#8a4a3a', 0.6, 1.6)
+    line(b, [P(S.nose - 8, cy + 8), P(S.nose - 4, cy + 15), P(S.nose - 9, cy + 21)], '#8a4a3a', 0.45, 1.2)
+    outlineOf(b, outline, 0.5, 2)
+    paperTexture(b, S.w, S.h, { tooth: 0.04, granulation: 0.06, relief: 8, grain: 4, alphaOnly: true })
+
+    // ---- top view: the same fish seen from above, for swimming under the surface
+    const T = KOI.top
+    const top = makeCanvas(T.w, T.h)
+    const c = top.getContext('2d')
+    const tl = T.nose - T.joint
+    const txAt = (u) => T.nose - u * tl
+    const half = (u) => 23 * (u < 0.3 ? Math.sqrt(1 - (1 - u / 0.3) ** 2) : 1 - 0.68 * smooth(0.3, 1, u))
+    const topOutline = []
+    for (let i = 0; i <= N; i++) topOutline.push(P(txAt(i / N), T.cy - half(i / N)))
+    for (let i = N; i >= 0; i--) topOutline.push(P(txAt(i / N), T.cy + half(i / N)))
+    // tail and fins first, under the body
+    const tj = T.joint
+    const fanCtrl = [
+      P(tj + 6, T.cy - half(1) + 1),
+      P(tj - 40, T.cy - 18),
+      P(T.tailTip + 6, T.cy - 40),
+      P(T.tailTip, T.cy - 26),
+      P(T.tailTip + 30, T.cy - 6),
+      P(tj - 62, T.cy),
+      P(T.tailTip + 30, T.cy + 6),
+      P(T.tailTip, T.cy + 26),
+      P(T.tailTip + 6, T.cy + 40),
+      P(tj - 40, T.cy + 18),
+      P(tj + 6, T.cy + half(1) - 1),
+    ]
+    const fan = curve(fanCtrl, 8)
+    glaze(c, fan, KOI_COLORS.fin, 0.17, 12, 0.012)
+    clipTo(c, fan, () => {
+      const g = c.createRadialGradient(tj, T.cy, 0, tj, T.cy, 70)
+      g.addColorStop(0, rgba(KOI_COLORS.coral, 0.55))
+      g.addColorStop(1, rgba(KOI_COLORS.coralLight, 0))
+      c.fillStyle = g
+      c.fillRect(0, 0, T.w, T.h)
+      for (let i = 0; i < 9; i++) {
+        const a = Math.PI + (i / 8 - 0.5) * 1.3
+        line(c, [P(tj, T.cy), P(tj + Math.cos(a) * 140, T.cy + Math.sin(a) * 110)], '#c49373', 0.3, 1)
+      }
+    })
+    outlineOf(c, fan, 0.22, 1.1)
+    for (const side of [-1, 1]) {
+      fin(c, [P(txAt(0.17), T.cy + side * 15), P(txAt(0.22), T.cy + side * 34), P(txAt(0.32), T.cy + side * 44), P(txAt(0.37), T.cy + side * 36), P(txAt(0.27), T.cy + side * 18)], P(txAt(0.18), T.cy + side * 16), KOI_COLORS.coralLight, 0.16, 5)
+      fin(c, [P(txAt(0.52), T.cy + side * 12), P(txAt(0.57), T.cy + side * 24), P(txAt(0.64), T.cy + side * 25), P(txAt(0.6), T.cy + side * 12)], P(txAt(0.53), T.cy + side * 12), KOI_COLORS.coral, 0.13, 4)
+    }
+    glaze(c, topOutline, KOI_COLORS.cream, 0.22, 10, 0.004)
+    patch(c, topOutline, txAt(0.12), T.cy - 2, 30, 17, KOI_COLORS.coral, 0.14, 0.1)
+    patch(c, topOutline, txAt(0.46), T.cy + 1, 46, 15, KOI_COLORS.coral, 0.14, -0.05)
+    patch(c, topOutline, txAt(0.82), T.cy, 22, 8, KOI_COLORS.coral, 0.13, 0)
+    patch(c, topOutline, txAt(0.34), T.cy + 10, 7, 5, KOI_COLORS.ink, 0.17, 0.3, 0.1)
+    patch(c, topOutline, txAt(0.6), T.cy - 8, 8, 5, KOI_COLORS.ink, 0.17, -0.3, 0.1)
+    patch(c, topOutline, txAt(0.73), T.cy + 5, 5, 4, KOI_COLORS.ink, 0.16, 0, 0.1)
+    for (const side of [-1, 1]) {
+      c.save()
+      c.fillStyle = KOI_COLORS.ink
+      c.globalAlpha = 0.85
+      c.beginPath()
+      c.arc(txAt(0.07), T.cy + side * 10, 2.8, 0, Math.PI * 2)
+      c.fill()
+      c.restore()
+    }
+    outlineOf(c, topOutline, 0.45, 1.8)
+    paperTexture(c, T.w, T.h, { tooth: 0.04, granulation: 0.05, relief: 6, grain: 4, alphaOnly: true })
+
+    return { body, tail, top }
+  }
+
   // ---------------------------------------------------------------- later in the evening
   /**
    * Late dusk and night versions of the same painting. They start from the
@@ -1608,7 +1911,9 @@
     const underline = paintUnderline(seed + 3)
     const pool = paintPool(seed + 4)
     const covers = { network: paintCover('network', seed + 5), shapes: paintCover('shapes', seed + 6), grid: paintCover('grid', seed + 7) }
-    return { scene, late, night, mask, boat, stroke, underline, pool, covers, ms: Math.round(performance.now() - t0) }
+    const koi = paintKoi(seed + 10)
+    return { scene, late, night, mask, boat, stroke, underline, pool, covers, koi, ms: Math.round(performance.now() - t0) }
   }
-  window.ART_CONFIG = { SCENE_W, SCENE_H, BOAT_SIZE, BOAT_WATERLINE }
+  window.paintKoi = paintKoi
+  window.ART_CONFIG = { SCENE_W, SCENE_H, BOAT_SIZE, BOAT_WATERLINE, KOI }
 })()
